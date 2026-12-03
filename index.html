@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MASCOTA REAL 8-BIT - Simulador Retro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #201a2b;
+            --panel-bg: #f4ebd9;
+            --panel-border: #181425;
+            --accent-pink: #ff4d6d;
+            --accent-blue: #3a86ff;
+            --accent-green: #38b000;
+            --accent-yellow: #ffbe0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            image-rendering: pixelated;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'VT323', monospace;
+            background-color: var(--bg-main);
+            background-image: 
+                radial-gradient(#322942 2px, transparent 2px),
+                radial-gradient(#322942 2px, #201a2b 2px);
+            background-size: 32px 32px;
+            background-position: 0 0, 16px 16px;
+            color: #181425;
+            font-size: 20px;
+            overflow-x: hidden;
+        }
+
+        .font-pixel {
+            font-family: 'Press Start 2P', monospace;
+            line-height: 1.5;
+        }
+
+        .font-vt {
+            font-family: 'VT323', monospace;
+        }
+
+        /* Caja de diálogo y paneles estilo 8-bit */
+        .pixel-box {
+            background-color: var(--panel-bg);
+            border: 4px solid #181425;
+            box-shadow: 
+                inset -4px -4px 0px #d5c7ab,
+                inset 4px 4px 0px #ffffff,
+                6px 6px 0px rgba(0, 0, 0, 0.55);
+        }
+
+        .pixel-box-dark {
+            background-color: #2b2438;
+            color: #ffffff;
+            border: 4px solid #181425;
+            box-shadow: 
+                inset -4px -4px 0px #1a1524,
+                inset 4px 4px 0px #423757,
+                6px 6px 0px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Botones estilo consola retro 3D */
+        .pixel-btn {
+            font-family: 'Press Start 2P', monospace;
+            border: 3px solid #181425;
+            box-shadow: 
+                inset -3px -3px 0px rgba(0,0,0,0.3),
+                inset 3px 3px 0px rgba(255,255,255,0.45),
+                3px 3px 0px #181425;
+            transition: transform 0.05s;
+            cursor: pointer;
+        }
+
+        .pixel-btn:active:not(:disabled) {
+            transform: translate(3px, 3px);
+            box-shadow: 
+                inset 2px 2px 0px rgba(0,0,0,0.4),
+                0px 0px 0px #181425;
+        }
+
+        .pixel-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* Barras de estado pixeladas */
+        .pixel-bar-container {
+            height: 16px;
+            background: #181425;
+            border: 2px solid #181425;
+            padding: 2px;
+        }
+
+        .pixel-bar-fill {
+            height: 100%;
+            transition: width 0.25s steps(8);
+        }
+
+        /* Animación de parpadeo retro */
+        @keyframes blinkRetro {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+        .blink-text {
+            animation: blinkRetro 1s infinite;
+        }
+
+        /* Efecto Scanlines CRT sutil sobre el viewport */
+        .crt-scanlines::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.14) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        canvas {
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-2 sm:p-4">
+
+    <!-- 1. VENTANA MODAL DE AVISO DEL TALLER (ESTILO CAJA DE DIÁLOGO RPG CLÁSICO) -->
+    <div id="workshopModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div class="pixel-box max-w-lg w-full p-5 sm:p-7 text-center relative">
+            <div class="inline-block bg-[#181425] text-[#ffbe0b] font-pixel text-[10px] sm:text-xs px-3 py-1.5 mb-4">
+                ★ SISTEMA INICIADO ★
+            </div>
+            
+            <div class="bg-[#181425] text-[#ffffff] p-4 sm:p-5 border-4 border-[#5a4e75] mb-5 text-left">
+                <p class="font-pixel text-xs sm:text-sm leading-loose text-[#a8ff78]">
+                    &gt; Este juego fue creado en el día 1 del taller de creación de juegos con Gemini<span class="blink-text">_</span>
+                </p>
+            </div>
+
+            <button onclick="closeWorkshopModal()" class="pixel-btn w-full py-3.5 px-4 bg-[#ffbe0b] hover:bg-[#ffd046] text-[#181425] text-xs sm:text-sm">
+                ▶ EMPEZAR / CERRAR
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL DE CREACIÓN / PERSONALIZACIÓN DE MASCOTA REAL 8-BIT -->
+    <div id="petCreatorModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 p-3 overflow-y-auto">
+        <div class="pixel-box max-w-lg w-full p-4 sm:p-6 my-auto">
+            <div class="flex items-center justify-between border-b-4 border-[#181425] pb-2 mb-4">
+                <h2 class="font-pixel text-xs sm:text-sm text-[#181425]">CREA TU MASCOTA 8-BIT</h2>
+                <span class="text-xs font-pixel text-[#ff4d6d]">★</span>
+            </div>
+
+            <!-- Vista previa Canvas Pixel Art -->
+            <div class="flex justify-center mb-4">
+                <div class="bg-[#8ecae6] border-4 border-[#181425] p-2 shadow-inner">
+                    <canvas id="creatorPreviewCanvas" width="128" height="128" class="w-28 h-28"></canvas>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <!-- Nombre -->
+                <div>
+                    <label class="block font-pixel text-[10px] mb-1">NOMBRE DE TU COMPAÑERO:</label>
+                    <input type="text" id="inputPetName" maxlength="12" value="TOBY" oninput="updateCreatorPreview()"
+                        class="w-full px-3 py-2 bg-white border-4 border-[#181425] font-pixel text-xs uppercase focus:outline-none focus:bg-[#fff9db]">
+                </div>
+
+                <!-- Especie -->
+                <div>
+                    <label class="block font-pixel text-[10px] mb-1">ESPECIE:</label>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button type="button" onclick="selectSpecies('dog')" data-species="dog" class="species-btn pixel-btn py-2 px-1 bg-[#ffbe0b] text-[9px]">PERRO</button>
+                        <button type="button" onclick="selectSpecies('cat')" data-species="cat" class="species-btn pixel-btn py-2 px-1 bg-white text-[9px]">GATO</button>
+                        <button type="button" onclick="selectSpecies('rabbit')" data-species="rabbit" class="species-btn pixel-btn py-2 px-1 bg-white text-[9px]">CONEJO</button>
+                        <button type="button" onclick="selectSpecies('hamster')" data-species="hamster" class="species-btn pixel-btn py-2 px-1 bg-white text-[9px]">HÁMSTER</button>
+                    </div>
+                </div>
+
+                <!-- Color de pelaje -->
+                <div>
+                    <label class="block font-pixel text-[10px] mb-1">COLOR DE PELAJE:</label>
+                    <div class="flex flex-wrap gap-2 justify-center">
+                        <button type="button" onclick="selectColor('#d97706', '#fef3c7')" class="w-8 h-8 border-4 border-[#181425]" style="background:#d97706" title="Canela"></button>
+                        <button type="button" onclick="selectColor('#78350f', '#d6d3d1')" class="w-8 h-8 border-4 border-[#181425]" style="background:#78350f" title="Chocolate"></button>
+                        <button type="button" onclick="selectColor('#2b2d42', '#8d99ae')" class="w-8 h-8 border-4 border-[#181425]" style="background:#2b2d42" title="Negro"></button>
+                        <button type="button" onclick="selectColor('#f8f9fa', '#ffccd5')" class="w-8 h-8 border-4 border-[#181425]" style="background:#f8f9fa" title="Blanco"></button>
+                        <button type="button" onclick="selectColor('#f77f00', '#fcbf49')" class="w-8 h-8 border-4 border-[#181425]" style="background:#f77f00" title="Naranja"></button>
+                        <button type="button" onclick="selectColor('#8d99ae', '#edf2f4')" class="w-8 h-8 border-4 border-[#181425]" style="background:#8d99ae" title="Gris"></button>
+                    </div>
+                </div>
+
+                <!-- Accesorio / Rasgo especial -->
+                <div>
+                    <label class="block font-pixel text-[10px] mb-1">RASGO / ACCESORIO INICIAL:</label>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button type="button" onclick="selectTrait('none')" id="trait-none" class="trait-btn pixel-btn py-2 px-1 bg-[#8ecae6] text-[8px]">NINGUNO</button>
+                        <button type="button" onclick="selectTrait('spot')" id="trait-spot" class="trait-btn pixel-btn py-2 px-1 bg-white text-[8px]">MANCHA</button>
+                        <button type="button" onclick="selectTrait('collar')" id="trait-collar" class="trait-btn pixel-btn py-2 px-1 bg-white text-[8px]">COLLAR</button>
+                        <button type="button" onclick="selectTrait('glasses')" id="trait-glasses" class="trait-btn pixel-btn py-2 px-1 bg-white text-[8px]">GAFAS</button>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="savePetCreation()" class="pixel-btn w-full mt-5 py-3 bg-[#38b000] text-white text-xs">
+                ★ GUARDAR MASCOTA ★
+            </button>
+        </div>
+    </div>
+
+    <!-- HUD SUPERIOR ESTILO CONSOLA RETRO -->
+    <header class="max-w-3xl w-full mx-auto pixel-box p-3 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b-4 border-[#181425]">
+            <!-- Nombre, Nivel y Racha XP -->
+            <div class="flex items-center gap-2">
+                <div class="bg-[#181425] text-[#ffbe0b] font-pixel text-xs px-2.5 py-1.5">
+                    LV.<span id="hudLevel">1</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="hudPetName" class="font-pixel text-xs sm:text-sm text-[#181425]">TOBY</span>
+                        <span class="bg-[#ff4d6d] text-white font-pixel text-[9px] px-2 py-0.5 border-2 border-[#181425]">
+                            XP x<span id="hudStreak">1.0</span>
+                        </span>
+                    </div>
+                    <!-- Barra XP -->
+                    <div class="w-32 sm:w-44 h-3 bg-[#181425] mt-1 p-0.5">
+                        <div id="hudXpBar" class="h-full bg-[#ffbe0b]" style="width: 15%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monedas y Controles del Sistema -->
+            <div class="flex items-center gap-1.5">
+                <div class="bg-[#181425] text-[#ffbe0b] font-pixel text-[10px] sm:text-xs px-2.5 py-1.5 border-2 border-[#5a4e75]">
+                    $ <span id="hudCoins">120</span>
+                </div>
+                <button onclick="openPetCreator()" class="pixel-btn bg-[#8ecae6] px-2.5 py-1.5 text-[10px]" title="Editar Mascota">
+                    EDIT
+                </button>
+                <button onclick="toggleMute()" id="btnMute" class="pixel-btn bg-white px-2.5 py-1.5 text-[10px]" title="Silenciar Audio">
+                    SFX:ON
+                </button>
+                <button onclick="openWorkshopModal()" class="pixel-btn bg-[#ffbe0b] px-2.5 py-1.5 text-[10px]" title="Aviso del Taller">
+                    [?]
+                </button>
+            </div>
+        </div>
+
+        <!-- 4 Barras de Necesidades Pixeladas -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+            <div>
+                <div class="flex justify-between font-pixel text-[9px] mb-1">
+                    <span>ENERGIA</span>
+                    <span id="valEnergy">100%</span>
+                </div>
+                <div class="pixel-bar-container">
+                    <div id="barEnergy" class="pixel-bar-fill bg-[#3a86ff]" style="width: 100%"></div>
+                </div>
+            </div>
+            <div>
+                <div class="flex justify-between font-pixel text-[9px] mb-1">
+                    <span>HAMBRE</span>
+                    <span id="valHunger">80%</span>
+                </div>
+                <div class="pixel-bar-container">
+                    <div id="barHunger" class="pixel-bar-fill bg-[#fb8500]" style="width: 80%"></div>
+                </div>
+            </div>
+            <div>
+                <div class="flex justify-between font-pixel text-[9px] mb-1">
+                    <span>HIGIENE</span>
+                    <span id="valHygiene">85%</span>
+                </div>
+                <div class="pixel-bar-container">
+                    <div id="barHygiene" class="pixel-bar-fill bg-[#00b4d8]" style="width: 85%"></div>
+                </div>
+            </div>
+            <div>
+                <div class="flex justify-between font-pixel text-[9px] mb-1">
+                    <span>ANIMO</span>
+                    <span id="valHappiness">90%</span>
+                </div>
+                <div class="pixel-bar-container">
+                    <div id="barHappiness" class="pixel-bar-fill bg-[#ff4d6d]" style="width: 90%"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- BANNER DE MENSAJES RETRO (TOAST) -->
+    <div id="retroToast" class="hidden max-w-3xl w-full mx-auto mb-2 bg-[#181425] text-[#a8ff78] border-4 border-[#5a4e75] px-3 py-1.5 font-pixel text-[10px] text-center">
+        &gt; ¡Bienvenido al mundo 8-bit!
+    </div>
+
+    <!-- ÁREA CENTRAL DE JUEGO -->
+    <main class="max-w-3xl w-full mx-auto flex-1 flex flex-col gap-3">
+
+        <!-- PANTALLA PRINCIPAL PIXEL ART (CANVAS DE HABITACIÓN + MASCOTA + MINIJUEGO) -->
+        <section class="relative w-full pixel-box p-1.5 bg-[#181425]">
+            <div class="relative w-full h-64 sm:h-72 overflow-hidden border-4 border-[#181425] crt-scanlines bg-[#8ecae6]">
+                <!-- Canvas Principal 320x180 escalado nítidamente -->
+                <canvas id="mainGameCanvas" width="320" height="180" onclick="handleCanvasClick(event)" class="w-full h-full block cursor-pointer"></canvas>
+
+                <!-- Etiqueta de Habitación -->
+                <div class="absolute top-2 left-2 bg-[#181425]/90 text-white font-pixel text-[9px] px-2.5 py-1 border-2 border-white/40 z-20">
+                    <span id="roomLabel">SALA DE ESTAR</span>
+                </div>
+
+                <!-- Botón Rápido Acariciar -->
+                <button id="btnPetQuick" onclick="petTheAnimal()" class="pixel-btn absolute bottom-2 right-2 bg-[#ff4d6d] text-white text-[9px] px-2.5 py-1.5 z-20">
+                    ♥ ACARICIAR
+                </button>
+
+                <!-- PANTALLA DE MODO REPOSO (CUANDO ENERGÍA LLEGA A 0%) -->
+                <div id="restOverlay" class="hidden absolute inset-0 bg-[#0d0a1a]/90 z-30 flex-col items-center justify-center text-center p-4 text-white">
+                    <div class="font-pixel text-xs sm:text-sm text-[#ffbe0b] mb-2 blink-text">★ MODO REPOSO ★</div>
+                    <p class="font-vt text-xl sm:text-2xl text-blue-200 max-w-md mb-3">
+                        ¡Energía agotada (0%)! Tu mascota está durmiendo para recuperarse antes de la siguiente sesión.
+                    </p>
+                    <div class="w-56 h-5 bg-[#181425] border-2 border-white p-0.5 mb-3">
+                        <div id="restProgressBar" class="h-full bg-[#38b000]" style="width: 0%"></div>
+                    </div>
+                    <button onclick="fastRestBoost()" class="pixel-btn bg-[#3a86ff] text-white text-[9px] px-3 py-2">
+                        ⚡ DESCANSO RÁPIDO (+25%)
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTROLES DE LA HABITACIÓN ACTIVA -->
+        <section class="pixel-box p-3 sm:p-4 flex-1">
+            
+            <!-- 1. PANEL SALA -->
+            <div id="panel-living" class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-pixel text-xs text-[#181425]">SALA Y DESCANSO</h3>
+                        <p class="text-lg text-gray-700 leading-tight">Toca a tu mascota para darle cariño o ponla a dormir.</p>
+                    </div>
+                    <button onclick="toggleManualSleep()" id="btnSleepToggle" class="pixel-btn bg-[#3a86ff] text-white text-[10px] px-3 py-2.5">
+                        Zzz DORMIR
+                    </button>
+                </div>
+
+                <div class="pt-2 border-t-4 border-[#181425]">
+                    <div class="font-pixel text-[9px] mb-2">AMBIENTE / FONDO DE SALA:</div>
+                    <div class="grid grid-cols-3 gap-2" id="decorGrid"></div>
+                </div>
+            </div>
+
+            <!-- 2. PANEL COCINA -->
+            <div id="panel-kitchen" class="hidden space-y-3">
+                <div>
+                    <h3 class="font-pixel text-xs text-[#181425]">COCINA RETRO</h3>
+                    <p class="text-lg text-gray-700 leading-tight">Alimenta a tu mascota con comida de tu mochila.</p>
+                </div>
+                <div id="foodGrid" class="grid grid-cols-3 gap-2"></div>
+            </div>
+
+            <!-- 3. PANEL BAÑO -->
+            <div id="panel-bath" class="hidden space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-pixel text-xs text-[#181425]">CUARTO DE BAÑO</h3>
+                        <p class="text-lg text-gray-700 leading-tight">Elimina la suciedad y sube la higiene y ánimo.</p>
+                    </div>
+                    <button onclick="washPet()" class="pixel-btn bg-[#00b4d8] text-[#181425] text-[10px] px-4 py-3">
+                        🧼 BAÑAR (+35 HIGIENE)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. PANEL MINIJUEGOS ARCADE -->
+            <div id="panel-games" class="hidden space-y-3">
+                <div id="arcadeMenu" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-pixel text-xs text-[#ff4d6d]">ARCADE: ATRAPA ESTRELLAS</h3>
+                        <p class="text-lg text-gray-700 leading-tight">
+                            Mueve a tu mascota (&lt; &gt; o tocando la pantalla), atrapa estrellas ★ y esquiva bombas 💣. ¡La velocidad sube con tu nivel!
+                        </p>
+                    </div>
+                    <button onclick="startArcadeGame()" class="pixel-btn bg-[#ffbe0b] text-[#181425] text-[10px] px-4 py-3 shrink-0">
+                        ▶ JUGAR (-15 ENERGÍA)
+                    </button>
+                </div>
+
+                <!-- Controles táctiles para móvil durante el minijuego -->
+                <div id="arcadeControls" class="hidden flex items-center justify-between gap-2">
+                    <button onpointerdown="moveArcadePlayer(-1)" class="pixel-btn flex-1 py-3 bg-[#8ecae6] text-xs">◀ IZQ</button>
+                    <button onclick="stopArcadeGame(true)" class="pixel-btn py-3 px-4 bg-[#ff4d6d] text-white text-[10px]">SALIR</button>
+                    <button onpointerdown="moveArcadePlayer(1)" class="pixel-btn flex-1 py-3 bg-[#8ecae6] text-xs">DER ▶</button>
+                </div>
+            </div>
+
+            <!-- 5. PANEL TIENDA CON PRECIOS DINÁMICOS -->
+            <div id="panel-shop" class="hidden space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-pixel text-xs text-[#181425]">TIENDA DINÁMICA</h3>
+                    <span class="bg-[#181425] text-[#ffbe0b] font-pixel text-[9px] px-2 py-1">
+                        CAMBIO PRECIOS: <span id="priceTimer">25</span>s
+                    </span>
+                </div>
+
+                <div class="flex gap-1.5">
+                    <button onclick="setShopTab('food')" id="tab-food" class="pixel-btn px-2.5 py-1.5 bg-[#181425] text-white text-[9px]">COMIDA</button>
+                    <button onclick="setShopTab('clothes')" id="tab-clothes" class="pixel-btn px-2.5 py-1.5 bg-white text-[9px]">ROPA</button>
+                    <button onclick="setShopTab('decor')" id="tab-decor" class="pixel-btn px-2.5 py-1.5 bg-white text-[9px]">ENTORNO</button>
+                </div>
+
+                <div id="shopGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- BARRA DE NAVEGACIÓN INFERIOR 8-BIT -->
+    <nav class="max-w-3xl w-full mx-auto mt-3 grid grid-cols-5 gap-1.5">
+        <button onclick="switchRoom('living')" id="nav-living" class="pixel-btn py-2.5 px-1 bg-[#ffbe0b] text-[#181425] text-[8px] sm:text-[10px]">
+            SALA
+        </button>
+        <button onclick="switchRoom('kitchen')" id="nav-kitchen" class="pixel-btn py-2.5 px-1 bg-[#f4ebd9] text-[#181425] text-[8px] sm:text-[10px]">
+            COCINA
+        </button>
+        <button onclick="switchRoom('bath')" id="nav-bath" class="pixel-btn py-2.5 px-1 bg-[#f4ebd9] text-[#181425] text-[8px] sm:text-[10px]">
+            BAÑO
+        </button>
+        <button onclick="switchRoom('games')" id="nav-games" class="pixel-btn py-2.5 px-1 bg-[#f4ebd9] text-[#181425] text-[8px] sm:text-[10px]">
+            JUEGOS
+        </button>
+        <button onclick="switchRoom('shop')" id="nav-shop" class="pixel-btn py-2.5 px-1 bg-[#f4ebd9] text-[#181425] text-[8px] sm:text-[10px]">
+            TIENDA
+        </button>
+    </nav>
+
+    <script>
+        /**
+         * MOTOR DE SONIDO 8-BIT (WEB AUDIO API PURO)
+         */
+        let audioCtx = null;
+        let isMuted = false;
+
+        function play8BitSound(type) {
+            if (isMuted) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+                osc.type = 'square'; // Onda cuadrada clásica de NES / GameBoy
+
+                if (type === 'click') {
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(780, now + 0.04);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'coin') {
+                    osc.frequency.setValueAtTime(987.77, now); // B5
+                    osc.frequency.setValueAtTime(1318.51, now + 0.07); // E6
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'eat') {
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.setValueAtTime(450, now + 0.06);
+                    osc.frequency.setValueAtTime(600, now + 0.12);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                } else if (type === 'levelup') {
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, i) => {
+                        osc.frequency.setValueAtTime(freq, now + i * 0.08);
+                    });
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                } else if (type === 'hit') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.linearRampToValueAtTime(55, now + 0.22);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+            } catch (e) {}
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('btnMute').textContent = isMuted ? 'SFX:OFF' : 'SFX:ON';
+            if (!isMuted) play8BitSound('click');
+        }
+
+        /**
+         * ESTADO GLOBAL DEL SIMULADOR
+         */
+        const state = {
+            pet: {
+                name: 'TOBY',
+                species: 'dog',
+                primaryColor: '#d97706',
+                secondaryColor: '#fef3c7',
+                trait: 'none',
+                level: 1,
+                xp: 15,
+                xpNext: 100,
+                streak: 1.0,
+                comboActions: 0,
+                hat: null,
+                neck: null
+            },
+            stats: {
+                energy: 100,
+                hunger: 80,
+                hygiene: 85,
+                happiness: 90
+            },
+            coins: 120,
+            room: 'living',
+            isSleeping: false,
+            forcedRest: false,
+            decor: 'cozy',
+            shopTab: 'food',
+            priceTimer: 25,
+            foodBag: { kibble: 3, fish: 1, cake: 1 },
+            unlocked: ['cozy'],
+            // Animaciones en canvas
+            animTick: 0,
+            jumpOffset: 0,
+            particles: []
+        };
+
+        const shopCatalog = {
+            food: [
+                { id: 'kibble', name: 'CROQUETAS', base: 15, price: 15, diff: 0, hunger: 25, xp: 12, desc: '+25 HAMBRE' },
+                { id: 'fish', name: 'SALMÓN 8-BIT', base: 30, price: 30, diff: 0, hunger: 45, xp: 22, desc: '+45 HAMBRE' },
+                { id: 'cake', name: 'PASTEL PIXEL', base: 45, price: 45, diff: 0, hunger: 35, xp: 35, desc: '+35 HAM +20 ÁNIMO' }
+            ],
+            clothes: [
+                { id: 'collar_red', slot: 'neck', name: 'COLLAR ROJO', base: 40, price: 40, diff: 0, desc: 'ESTILO CLÁSICO' },
+                { id: 'bow_pink', slot: 'neck', name: 'MOÑO RETRO', base: 65, price: 65, diff: 0, desc: 'MUY ELEGANTE' },
+                { id: 'glasses', slot: 'hat', name: 'GAFAS 8-BIT', base: 90, price: 90, diff: 0, desc: 'ACTITUD PRO' },
+                { id: 'crown', slot: 'hat', name: 'CORONA ORO', base: 160, price: 160, diff: 0, desc: 'REY DE CASA' }
+            ],
+            decor: [
+                { id: 'cozy', name: 'SALA HOGAR', base: 0, price: 0, diff: 0, desc: 'VENTANA Y ALFOMBRA' },
+                { id: 'park', name: 'PARQUE PIXEL', base: 85, price: 85, diff: 0, desc: 'ÁRBOLES Y SOL' },
+                { id: 'space', name: 'NAVE ESPACIAL', base: 140, price: 140, diff: 0, desc: 'ESTRELLAS RETRO' }
+            ]
+        };
+
+        /**
+         * MATRICES DE PIXEL ART (16x16) PARA DIBUJAR MASCOTAS EN CANVAS
+         * 0: transparente, 1: contorno (#181425), 2: pelaje primario, 3: pelaje secundario, 4: ojos/nariz, 5: mejilla/detalle
+         */
+        const petSprites = {
+            dog: [
+                "0011000000001100",
+                "0122100000012210",
+                "1222111111112221",
+                "1221222222221221",
+                "1212222222222121",
+                "0122242222422210",
+                "0122242222422210",
+                "0122223333222210",
+                "0122233443322210",
+                "0012233333322100",
+                "0001111111111000",
+                "0012223333222100",
+                "0122233333322210",
+                "0122233333322210",
+                "0013312222133100",
+                "0001101111011000"
+            ],
+            cat: [
+                "0110000000000110",
+                "1251000000001521",
+                "1252111111112521",
+                "1222222222222221",
+                "1222222222222221",
+                "1222422222242221",
+                "0122422222242210",
+                "0122223443222210",
+                "0152233333322510",
+                "0012223333222100",
+                "0001111111111000",
+                "0012223333222100",
+                "0122233333322211",
+                "0122233333322212",
+                "0013312222133110",
+                "0001101111011000"
+            ],
+            rabbit: [
+                "0001100000011000",
+                "0012510000152100",
+                "0012510000152100",
+                "0012511111152100",
+                "0012222222222100",
+                "0122222222222210",
+                "0122422222242210",
+                "0122422222242210",
+                "0122223553222210",
+                "0012233333322100",
+                "0001111111111000",
+                "0012223333222100",
+                "0122233333322210",
+                "0122233333322210",
+                "0013312222133100",
+                "0001101111011000"
+            ],
+            hamster: [
+                "0000000000000000",
+                "0011000000001100",
+                "0155111111115510",
+                "0122222222222210",
+                "1222222222222221",
+                "1222422222242221",
+                "1222422222242221",
+                "1252223553222521",
+                "1252233333322521",
+                "0122233333322210",
+                "0011111111111100",
+                "0012233333322100",
+                "0122333333332210",
+                "0122333333332210",
+                "0013312222133100",
+                "0001101111011000"
+            ]
+        };
+
+        /**
+         * DIBUJAR SPRITE PIXEL ART DE LA MASCOTA EN CUALQUIER CANVAS
+         */
+        function drawPixelPet(ctx, centerX, bottomY, pixelSize, petData, isSleeping, animFrame) {
+            const matrix = petSprites[petData.species] || petSprites.dog;
+            const startX = Math.floor(centerX - (16 * pixelSize) / 2);
+            const bounceY = isSleeping ? 0 : (animFrame % 2 === 0 ? 0 : -pixelSize);
+            const startY = Math.floor(bottomY - 16 * pixelSize + bounceY);
+
+            for (let r = 0; r < 16; r++) {
+                for (let c = 0; c < 16; c++) {
+                    const code = matrix[r][c];
+                    if (code === '0') continue;
+
+                    let color = '#181425';
+                    if (code === '2') color = petData.primaryColor;
+                    else if (code === '3') color = petData.secondaryColor;
+                    else if (code === '5') color = '#ff8fa3';
+                    else if (code === '4') {
+                        // Si está durmiendo, cerrar ojos con el color primario
+                        if (isSleeping && (r === 5 || r === 6) && (c === 4 || c === 11)) {
+                            color = '#181425';
+                            if (r === 5) color = petData.primaryColor;
+                        } else {
+                            color = '#181425';
+                        }
+                    }
+
+                    // Mancha especial alrededor del ojo derecho si tiene rasgo 'spot'
+                    if (petData.trait === 'spot' && code === '2' && r >= 4 && r <= 7 && c >= 10 && c <= 13) {
+                        color = '#3d251e';
+                    }
+
+                    ctx.fillStyle = color;
+                    ctx.fillRect(startX + c * pixelSize, startY + r * pixelSize, pixelSize, pixelSize);
+                }
+            }
+
+            // Dibujar Collar / Moño
+            if (petData.neck === 'collar_red' || petData.trait === 'collar') {
+                ctx.fillStyle = '#ff4d6d';
+                ctx.fillRect(startX + 4 * pixelSize, startY + 10 * pixelSize, 8 * pixelSize, pixelSize);
+                ctx.fillStyle = '#ffbe0b';
+                ctx.fillRect(startX + 7 * pixelSize, startY + 11 * pixelSize, 2 * pixelSize, pixelSize);
+            } else if (petData.neck === 'bow_pink') {
+                ctx.fillStyle = '#ff70a6';
+                ctx.fillRect(startX + 5 * pixelSize, startY + 10 * pixelSize, 6 * pixelSize, 2 * pixelSize);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(startX + 7 * pixelSize, startY + 10 * pixelSize, 2 * pixelSize, pixelSize);
+            }
+
+            // Dibujar Gafas / Corona
+            if (petData.hat === 'glasses' || petData.trait === 'glasses') {
+                ctx.fillStyle = '#181425';
+                ctx.fillRect(startX + 3 * pixelSize, startY + 5 * pixelSize, 4 * pixelSize, 2 * pixelSize);
+                ctx.fillRect(startX + 9 * pixelSize, startY + 5 * pixelSize, 4 * pixelSize, 2 * pixelSize);
+                ctx.fillRect(startX + 7 * pixelSize, startY + 5 * pixelSize, 2 * pixelSize, pixelSize);
+                ctx.fillStyle = '#4cc9f0';
+                ctx.fillRect(startX + 4 * pixelSize, startY + 5 * pixelSize, pixelSize, pixelSize);
+                ctx.fillRect(startX + 10 * pixelSize, startY + 5 * pixelSize, pixelSize, pixelSize);
+            } else if (petData.hat === 'crown') {
+                ctx.fillStyle = '#ffbe0b';
+                ctx.fillRect(startX + 4 * pixelSize, startY - 1 * pixelSize, 8 * pixelSize, 2 * pixelSize);
+                ctx.fillRect(startX + 4 * pixelSize, startY - 2 * pixelSize, 2 * pixelSize, pixelSize);
+                ctx.fillRect(startX + 7 * pixelSize, startY - 2 * pixelSize, 2 * pixelSize, pixelSize);
+                ctx.fillRect(startX + 10 * pixelSize, startY - 2 * pixelSize, 2 * pixelSize, pixelSize);
+            }
+        }
+
+        /**
+         * RENDERIZADO DE HABITACIONES PIXEL ART EN CANVAS PRINCIPAL (320x180)
+         */
+        function drawPixelRoom(ctx) {
+            const room = state.room;
+            // Suelo y pared base
+            if (room === 'kitchen') {
+                ctx.fillStyle = '#ffe5d9';
+                ctx.fillRect(0, 0, 320, 125);
+                // Suelo ajedrezado pixelado
+                for (let x = 0; x < 320; x += 16) {
+                    for (let y = 125; y < 180; y += 16) {
+                        ctx.fillStyle = ((x + y) / 16) % 2 === 0 ? '#ffffff' : '#2b2d42';
+                        ctx.fillRect(x, y, 16, 16);
+                    }
+                }
+                // Mesa retro
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(210, 105, 80, 10);
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(220, 115, 8, 30);
+                ctx.fillRect(272, 115, 8, 30);
+                // Plato con comida
+                ctx.fillStyle = '#ff4d6d';
+                ctx.fillRect(235, 99, 24, 6);
+            } else if (room === 'bath') {
+                // Azulejos pixelados cyan
+                ctx.fillStyle = '#caf0f8';
+                ctx.fillRect(0, 0, 320, 125);
+                ctx.fillStyle = '#90e0ef';
+                for (let x = 0; x < 320; x += 20) {
+                    ctx.fillRect(x, 0, 2, 125);
+                }
+                for (let y = 0; y < 125; y += 20) {
+                    ctx.fillRect(0, y, 320, 2);
+                }
+                ctx.fillStyle = '#00b4d8';
+                ctx.fillRect(0, 125, 320, 55);
+                // Bañera pixel art
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(205, 95, 90, 38);
+                ctx.fillStyle = '#181425';
+                ctx.strokeRect(205, 95, 90, 38);
+            } else {
+                // Sala o Tienda según decoración seleccionada
+                if (state.decor === 'park') {
+                    ctx.fillStyle = '#8ecae6';
+                    ctx.fillRect(0, 0, 320, 125);
+                    // Sol pixelado
+                    ctx.fillStyle = '#ffbe0b';
+                    ctx.fillRect(260, 18, 24, 24);
+                    // Árbol pixelado
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(42, 85, 14, 40);
+                    ctx.fillStyle = '#38b000';
+                    ctx.fillRect(25, 55, 48, 34);
+                    // Césped
+                    ctx.fillStyle = '#70e000';
+                    ctx.fillRect(0, 125, 320, 55);
+                } else if (state.decor === 'space') {
+                    ctx.fillStyle = '#10002b';
+                    ctx.fillRect(0, 0, 320, 125);
+                    // Estrellas pixeladas
+                    ctx.fillStyle = '#ffffff';
+                    [[30,25],[80,45],[140,20],[210,50],[280,30],[190,85]].forEach(([sx, sy]) => {
+                        ctx.fillRect(sx, sy, 3, 3);
+                    });
+                    // Planeta
+                    ctx.fillStyle = '#ff4d6d';
+                    ctx.fillRect(245, 25, 22, 22);
+                    ctx.fillStyle = '#3c096c';
+                    ctx.fillRect(0, 125, 320, 55);
+                } else {
+                    // Sala Acogedora por defecto
+                    ctx.fillStyle = '#f8edeb';
+                    ctx.fillRect(0, 0, 320, 125);
+                    // Ventana pixel art
+                    ctx.fillStyle = '#8ecae6';
+                    ctx.fillRect(32, 24, 52, 52);
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(30, 22, 56, 4);
+                    ctx.fillRect(30, 74, 56, 4);
+                    ctx.fillRect(30, 22, 4, 56);
+                    ctx.fillRect(82, 22, 4, 56);
+                    ctx.fillRect(56, 22, 4, 56);
+                    ctx.fillRect(30, 48, 56, 4);
+                    // Piso de madera
+                    ctx.fillStyle = '#d4a373';
+                    ctx.fillRect(0, 125, 320, 55);
+                    // Alfombra pixelada
+                    ctx.fillStyle = '#ff4d6d';
+                    ctx.fillRect(95, 138, 130, 28);
+                    ctx.fillStyle = '#ffbe0b';
+                    ctx.fillRect(100, 142, 120, 20);
+                }
+            }
+
+            // Línea divisoria pared/piso
+            ctx.fillStyle = '#181425';
+            ctx.fillRect(0, 124, 320, 3);
+
+            // Indicador de suciedad si higiene < 45
+            if (state.stats.hygiene < 45) {
+                ctx.fillStyle = '#6c584c';
+                ctx.fillRect(115, 145, 8, 6);
+                ctx.fillRect(195, 140, 10, 6);
+            }
+        }
+
+        /**
+         * MINIJUEGO ARCADE 8-BIT: ATRAPA ESTRELLAS (DIFICULTAD PROGRESIVA)
+         */
+        const arcade = {
+            active: false,
+            playerX: 160,
+            score: 0,
+            items: [],
+            spawnTimer: 0
+        };
+
+        function startArcadeGame() {
+            if (!canPerformAction(15)) return;
+            consumeEnergy(15);
+            play8BitSound('click');
+
+            arcade.active = true;
+            arcade.playerX = 160;
+            arcade.score = 0;
+            arcade.items = [];
+            arcade.spawnTimer = 0;
+
+            document.getElementById('arcadeMenu').classList.add('hidden');
+            document.getElementById('arcadeControls').classList.remove('hidden');
+            document.getElementById('btnPetQuick').classList.add('hidden');
+            document.getElementById('roomLabel').textContent = 'ARCADE: PTS 0';
+        }
+
+        function moveArcadePlayer(dir) {
+            if (!arcade.active) return;
+            arcade.playerX = Math.max(32, Math.min(288, arcade.playerX + dir * 28));
+            play8BitSound('click');
+        }
+
+        function handleCanvasClick(event) {
+            if (arcade.active) {
+                const rect = event.target.getBoundingClientRect();
+                const clickX = ((event.clientX - rect.left) / rect.width) * 320;
+                arcade.playerX = Math.max(32, Math.min(288, clickX));
+            } else {
+                petTheAnimal();
+            }
+        }
+
+        // Controles de teclado para minijuego
+        window.addEventListener('keydown', (e) => {
+            if (!arcade.active) return;
+            if (e.key === 'ArrowLeft' || e.key === 'a') moveArcadePlayer(-1);
+            if (e.key === 'ArrowRight' || e.key === 'd') moveArcadePlayer(1);
+        });
+
+        function updateAndDrawArcade(ctx) {
+            // Fondo espacial arcade
+            ctx.fillStyle = '#181425';
+            ctx.fillRect(0, 0, 320, 180);
+
+            // Dificultad progresiva según nivel de mascota + puntuación actual
+            const speedMultiplier = 1 + (state.pet.level * 0.18) + (arcade.score * 0.02);
+            const spawnInterval = Math.max(14, Math.floor(32 - state.pet.level * 2));
+
+            arcade.spawnTimer++;
+            if (arcade.spawnTimer >= spawnInterval) {
+                arcade.spawnTimer = 0;
+                const isBomb = Math.random() < Math.min(0.45, 0.22 + state.pet.level * 0.03);
+                arcade.items.push({
+                    x: 20 + Math.random() * 280,
+                    y: -10,
+                    type: isBomb ? 'bomb' : 'star',
+                    vy: (1.8 + Math.random() * 1.2) * speedMultiplier
+                });
+            }
+
+            // Dibujar mascota jugadora abajo
+            drawPixelPet(ctx, arcade.playerX, 172, 3, state.pet, false, Math.floor(state.animTick / 6));
+
+            // Actualizar objetos que caen
+            for (let i = arcade.items.length - 1; i >= 0; i--) {
+                const it = arcade.items[i];
+                it.y += it.vy;
+
+                if (it.type === 'star') {
+                    ctx.fillStyle = '#ffbe0b';
+                    ctx.fillRect(it.x - 5, it.y - 5, 10, 10);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(it.x - 2, it.y - 2, 4, 4);
+                } else {
+                    ctx.fillStyle = '#ff4d6d';
+                    ctx.fillRect(it.x - 6, it.y - 6, 12, 12);
+                    ctx.fillStyle = '#181425';
+                    ctx.fillRect(it.x - 2, it.y - 2, 4, 4);
+                }
+
+                // Colisión con mascota
+                if (Math.abs(it.x - arcade.playerX) < 24 && it.y > 125 && it.y < 172) {
+                    if (it.type === 'star') {
+                        arcade.score += 5;
+                        play8BitSound('coin');
+                        document.getElementById('roomLabel').textContent = `ARCADE: PTS ${arcade.score}`;
+                    } else {
+                        play8BitSound('hit');
+                        stopArcadeGame(false);
+                        return;
+                    }
+                    arcade.items.splice(i, 1);
+                    continue;
+                }
+
+                if (it.y > 185) arcade.items.splice(i, 1);
+            }
+        }
+
+        function stopArcadeGame(voluntary) {
+            if (!arcade.active) return;
+            arcade.active = false;
+            document.getElementById('arcadeMenu').classList.remove('hidden');
+            document.getElementById('arcadeControls').classList.add('hidden');
+            document.getElementById('btnPetQuick').classList.remove('hidden');
+            document.getElementById('roomLabel').textContent = 'SALA ARCADE';
+
+            const coinsWon = Math.max(5, Math.floor(arcade.score * 1.5));
+            const xpWon = Math.max(10, arcade.score * 2);
+            state.coins += coinsWon;
+            state.stats.happiness = Math.min(100, state.stats.happiness + 15);
+            gainXP(xpWon);
+            showRetroMsg(voluntary ? `FIN JUEGO: +$${coinsWon} Y +${xpWon} XP` : `¡BOMBA! GANASTE +$${coinsWon} Y +${xpWon} XP`);
+        }
+
+        /**
+         * BUCLE DE ANIMACIÓN DEL CANVAS PRINCIPAL (30 FPS RETRO)
+         */
+        function gameRenderLoop() {
+            const canvas = document.getElementById('mainGameCanvas');
+            const ctx = canvas.getContext('2d');
+            state.animTick++;
+
+            if (arcade.active) {
+                updateAndDrawArcade(ctx);
+            } else {
+                drawPixelRoom(ctx);
+                const bounce = state.jumpOffset > 0 ? -state.jumpOffset : 0;
+                if (state.jumpOffset > 0) state.jumpOffset = Math.max(0, state.jumpOffset - 2);
+
+                drawPixelPet(
+                    ctx,
+                    160,
+                    154 + bounce,
+                    4,
+                    state.pet,
+                    state.isSleeping,
+                    Math.floor(state.animTick / 15)
+                );
+
+                // Zzz pixelado si duerme
+                if (state.isSleeping) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '12px "Press Start 2P"';
+                    const floatY = (state.animTick % 30) / 2;
+                    ctx.fillText('Zzz', 195, 85 - floatY);
+                }
+
+                // Partículas pixeladas (corazones, burbujas, comida)
+                for (let i = state.particles.length - 1; i >= 0; i--) {
+                    const p = state.particles[i];
+                    p.y -= 1.2;
+                    p.life--;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 6, 6);
+                    if (p.life <= 0) state.particles.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(gameRenderLoop);
+        }
+
+        function spawnPixelParticles(color, count = 6) {
+            for (let i = 0; i < count; i++) {
+                state.particles.push({
+                    x: 130 + Math.random() * 60,
+                    y: 90 + Math.random() * 30,
+                    color,
+                    life: 35
+                });
+            }
+        }
+
+        /**
+         * MECÁNICAS DE CUIDADO, XP CON RACHA Y TIENDA DINÁMICA
+         */
+        function canPerformAction(energyCost) {
+            if (state.forcedRest || state.isSleeping) {
+                showRetroMsg('TU MASCOTA ESTÁ DURMIENDO (Zzz)...');
+                play8BitSound('hit');
+                return false;
+            }
+            if (state.stats.energy < energyCost) {
+                startForcedRest();
+                return false;
+            }
+            return true;
+        }
+
+        function consumeEnergy(amount) {
+            state.stats.energy = Math.max(0, state.stats.energy - amount);
+            if (state.stats.energy === 0) {
+                startForcedRest();
+            }
+            updateHUD();
+        }
+
+        function startForcedRest() {
+            state.forcedRest = true;
+            state.isSleeping = true;
+            document.getElementById('restOverlay').classList.remove('hidden');
+            document.getElementById('restOverlay').classList.add('flex');
+            showRetroMsg('¡ENERGÍA 0%! ENTRANDO EN MODO REPOSO...');
+        }
+
+        function fastRestBoost() {
+            play8BitSound('click');
+            state.stats.energy = Math.min(100, state.stats.energy + 25);
+            checkWakeUp();
+            updateHUD();
+        }
+
+        function checkWakeUp() {
+            document.getElementById('restProgressBar').style.width = `${state.stats.energy}%`;
+            if (state.stats.energy >= 100) {
+                state.forcedRest = false;
+                state.isSleeping = false;
+                document.getElementById('restOverlay').classList.add('hidden');
+                document.getElementById('restOverlay').classList.remove('flex');
+                document.getElementById('btnSleepToggle').textContent = 'Zzz DORMIR';
+                play8BitSound('levelup');
+                showRetroMsg('¡ENERGÍA AL 100%! LISTO PARA JUGAR.');
+            }
+        }
+
+        function toggleManualSleep() {
+            if (state.forcedRest) return;
+            state.isSleeping = !state.isSleeping;
+            play8BitSound('click');
+            document.getElementById('btnSleepToggle').textContent = state.isSleeping ? '☀ DESPERTAR' : 'Zzz DORMIR';
+        }
+
+        function gainXP(baseXP) {
+            state.pet.comboActions++;
+            if (state.pet.comboActions % 3 === 0 && state.pet.streak < 2.5) {
+                state.pet.streak = +(state.pet.streak + 0.2).toFixed(1);
+                showRetroMsg(`¡RACHA ACTIVA! MULTIPLICADOR XP x${state.pet.streak}`);
+            }
+            const totalXP = Math.round(baseXP * state.pet.streak);
+            state.pet.xp += totalXP;
+
+            while (state.pet.xp >= state.pet.xpNext) {
+                state.pet.xp -= state.pet.xpNext;
+                state.pet.level++;
+                state.pet.xpNext = Math.round(state.pet.xpNext * 1.25);
+                const bonus = state.pet.level * 25;
+                state.coins += bonus;
+                play8BitSound('levelup');
+                showRetroMsg(`★ ¡SUBIÓ A NIVEL ${state.pet.level}! (+$${bonus}) ★`);
+            }
+            updateHUD();
+        }
+
+        function petTheAnimal() {
+            if (state.isSleeping) {
+                showRetroMsg('SHHH... ESTÁ DURMIENDO...');
+                return;
+            }
+            play8BitSound('click');
+            state.jumpOffset = 14;
+            spawnPixelParticles('#ff4d6d', 5);
+            state.stats.happiness = Math.min(100, state.stats.happiness + 4);
+            gainXP(5);
+        }
+
+        function feedPet(foodId) {
+            if (!canPerformAction(5)) return;
+            if (!state.foodBag[foodId] || state.foodBag[foodId] <= 0) {
+                showRetroMsg('SIN STOCK. ¡COMPRA EN LA TIENDA!');
+                play8BitSound('hit');
+                return;
+            }
+            const food = shopCatalog.food.find(f => f.id === foodId);
+            state.foodBag[foodId]--;
+            consumeEnergy(5);
+            play8BitSound('eat');
+            state.jumpOffset = 16;
+            spawnPixelParticles('#ffbe0b', 6);
+
+            state.stats.hunger = Math.min(100, state.stats.hunger + food.hunger);
+            if (foodId === 'cake') state.stats.happiness = Math.min(100, state.stats.happiness + 20);
+            gainXP(food.xp);
+            renderFoodGrid();
+            showRetroMsg(`ÑAM ÑAM: ${food.name} (${food.desc})`);
+        }
+
+        function washPet() {
+            if (!canPerformAction(8)) return;
+            consumeEnergy(8);
+            play8BitSound('eat');
+            state.jumpOffset = 14;
+            spawnPixelParticles('#90e0ef', 10);
+            state.stats.hygiene = Math.min(100, state.stats.hygiene + 35);
+            state.stats.happiness = Math.min(100, state.stats.happiness + 8);
+            gainXP(15);
+            showRetroMsg('¡LIMPIO Y RELUCIENTE! +35 HIGIENE');
+        }
+
+        /**
+         * NAVEGACIÓN Y RENDER DE UI
+         */
+        function switchRoom(room) {
+            if (arcade.active) stopArcadeGame(true);
+            play8BitSound('click');
+            state.room = room;
+
+            ['living', 'kitchen', 'bath', 'games', 'shop'].forEach(r => {
+                document.getElementById(`panel-${r}`).classList.add('hidden');
+                const nav = document.getElementById(`nav-${r}`);
+                nav.classList.remove('bg-[#ffbe0b]');
+                nav.classList.add('bg-[#f4ebd9]');
+            });
+
+            document.getElementById(`panel-${room}`).classList.remove('hidden');
+            const activeNav = document.getElementById(`nav-${room}`);
+            activeNav.classList.remove('bg-[#f4ebd9]');
+            activeNav.classList.add('bg-[#ffbe0b]');
+
+            const labels = {
+                living: 'SALA DE ESTAR',
+                kitchen: 'COCINA RETRO',
+                bath: 'CUARTO DE BAÑO',
+                games: 'SALA ARCADE',
+                shop: 'TIENDA 8-BIT'
+            };
+            document.getElementById('roomLabel').textContent = labels[room];
+
+            if (room === 'living') renderDecorGrid();
+            if (room === 'kitchen') renderFoodGrid();
+            if (room === 'shop') renderShop();
+        }
+
+        function renderFoodGrid() {
+            const grid = document.getElementById('foodGrid');
+            grid.innerHTML = shopCatalog.food.map(f => {
+                const qty = state.foodBag[f.id] || 0;
+                return `
+                    <button onclick="feedPet('${f.id}')" class="pixel-btn p-2 bg-white text-center flex flex-col items-center">
+                        <span class="text-[8px] sm:text-[9px] text-[#181425]">${f.name}</span>
+                        <span class="font-vt text-base text-gray-600">${f.desc}</span>
+                        <span class="mt-1 px-2 py-0.5 text-[9px] ${qty > 0 ? 'bg-[#38b000] text-white' : 'bg-gray-300 text-gray-700'}">
+                            CANT: ${qty}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderDecorGrid() {
+            const grid = document.getElementById('decorGrid');
+            grid.innerHTML = shopCatalog.decor.map(d => {
+                const owned = state.unlocked.includes(d.id);
+                const active = state.decor === d.id;
+                return `
+                    <button onclick="selectDecor('${d.id}')" class="pixel-btn p-2 text-[8px] sm:text-[9px] ${active ? 'bg-[#ffbe0b]' : 'bg-white'}">
+                        <div>${d.name}</div>
+                        <div class="mt-1 font-vt text-sm ${owned ? 'text-[#38b000]' : 'text-[#ff4d6d]'}">
+                            ${active ? '[ACTIVO]' : (owned ? 'USAR' : 'BLOQUEADO')}
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectDecor(id) {
+            if (!state.unlocked.includes(id)) {
+                showRetroMsg('DESBLOQUÉALO EN LA TIENDA');
+                switchRoom('shop');
+                setShopTab('decor');
+                return;
+            }
+            state.decor = id;
+            play8BitSound('click');
+            renderDecorGrid();
+        }
+
+        function setShopTab(tab) {
+            state.shopTab = tab;
+            ['food', 'clothes', 'decor'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                btn.className = t === tab
+                    ? 'pixel-btn px-2.5 py-1.5 bg-[#181425] text-white text-[9px]'
+                    : 'pixel-btn px-2.5 py-1.5 bg-white text-[9px]';
+            });
+            renderShop();
+        }
+
+        function renderShop() {
+            const grid = document.getElementById('shopGrid');
+            const items = shopCatalog[state.shopTab];
+
+            grid.innerHTML = items.map(item => {
+                const isFood = state.shopTab === 'food';
+                const owned = !isFood && state.unlocked.includes(item.id);
+                const equipped = state.pet.hat === item.id || state.pet.neck === item.id || state.decor === item.id;
+
+                let priceBadge = '';
+                if (!owned && item.diff < 0) {
+                    priceBadge = `<span class="bg-[#38b000] text-white font-pixel text-[8px] px-1.5 py-0.5">OFERTA ${item.diff}%</span>`;
+                } else if (!owned && item.diff > 0) {
+                    priceBadge = `<span class="bg-[#ff4d6d] text-white font-pixel text-[8px] px-1.5 py-0.5">SUBIDA +${item.diff}%</span>`;
+                }
+
+                return `
+                    <div class="bg-white border-4 border-[#181425] p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-pixel text-[9px] text-[#181425]">${item.name}</div>
+                            <div class="font-vt text-base text-gray-600 leading-none my-1">${item.desc}</div>
+                            ${priceBadge}
+                        </div>
+                        ${owned ? `
+                            <button onclick="equipShopItem('${item.id}', '${state.shopTab}')" class="pixel-btn px-2.5 py-2 text-[9px] ${equipped ? 'bg-[#38b000] text-white' : 'bg-[#8ecae6]'}">
+                                ${equipped ? 'PUESTO' : 'USAR'}
+                            </button>
+                        ` : `
+                            <button onclick="buyShopItem('${item.id}', '${state.shopTab}')" class="pixel-btn px-2.5 py-2 bg-[#ffbe0b] text-[9px]">
+                                $${item.price}
+                            </button>
+                        `}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function buyShopItem(id, cat) {
+            const item = shopCatalog[cat].find(i => i.id === id);
+            if (state.coins < item.price) {
+                play8BitSound('hit');
+                showRetroMsg('¡MONEDAS INSUFICIENTES! JUEGA EN ARCADE');
+                return;
+            }
+            state.coins -= item.price;
+            play8BitSound('coin');
+
+            if (cat === 'food') {
+                state.foodBag[id] = (state.foodBag[id] || 0) + 1;
+                showRetroMsg(`COMPRADO: ${item.name} (+1 EN COCINA)`);
+            } else {
+                state.unlocked.push(id);
+                equipShopItem(id, cat);
+                showRetroMsg(`DESBLOQUEADO: ${item.name}`);
+            }
+            updateHUD();
+            renderShop();
+        }
+
+        function equipShopItem(id, cat) {
+            play8BitSound('click');
+            if (cat === 'clothes') {
+                const item = shopCatalog.clothes.find(c => c.id === id);
+                if (item.slot === 'hat') state.pet.hat = state.pet.hat === id ? null : id;
+                if (item.slot === 'neck') state.pet.neck = state.pet.neck === id ? null : id;
+            } else if (cat === 'decor') {
+                state.decor = id;
+            }
+            renderShop();
+        }
+
+        function fluctuateShopPrices() {
+            ['food', 'clothes', 'decor'].forEach(cat => {
+                shopCatalog[cat].forEach(item => {
+                    if (item.base === 0) return;
+                    const changePercent = Math.floor(Math.random() * 71) - 30; // -30% a +40%
+                    item.diff = changePercent;
+                    item.price = Math.max(5, Math.round(item.base * (1 + changePercent / 100)));
+                });
+            });
+            if (state.room === 'shop') renderShop();
+        }
+
+        /**
+         * MODALES Y CREADOR DE MASCOTA
+         */
+        function closeWorkshopModal() {
+            play8BitSound('coin');
+            document.getElementById('workshopModal').classList.add('hidden');
+            if (!sessionStorage.getItem('pet8BitCreated')) {
+                openPetCreator();
+                sessionStorage.setItem('pet8BitCreated', 'true');
+            }
+        }
+
+        function openWorkshopModal() {
+            play8BitSound('click');
+            document.getElementById('workshopModal').classList.remove('hidden');
+        }
+
+        function openPetCreator() {
+            document.getElementById('petCreatorModal').classList.remove('hidden');
+            document.getElementById('petCreatorModal').classList.add('flex');
+            updateCreatorPreview();
+        }
+
+        function selectSpecies(sp) {
+            play8BitSound('click');
+            state.pet.species = sp;
+            document.querySelectorAll('.species-btn').forEach(btn => {
+                btn.classList.toggle('bg-[#ffbe0b]', btn.dataset.species === sp);
+                btn.classList.toggle('bg-white', btn.dataset.species !== sp);
+            });
+            updateCreatorPreview();
+        }
+
+        function selectColor(p, s) {
+            play8BitSound('click');
+            state.pet.primaryColor = p;
+            state.pet.secondaryColor = s;
+            updateCreatorPreview();
+        }
+
+        function selectTrait(tr) {
+            play8BitSound('click');
+            state.pet.trait = tr;
+            ['none', 'spot', 'collar', 'glasses'].forEach(t => {
+                const btn = document.getElementById(`trait-${t}`);
+                btn.classList.toggle('bg-[#8ecae6]', t === tr);
+                btn.classList.toggle('bg-white', t !== tr);
+            });
+            updateCreatorPreview();
+        }
+
+        function updateCreatorPreview() {
+            const canvas = document.getElementById('creatorPreviewCanvas');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, 128, 128);
+            drawPixelPet(ctx, 64, 118, 6, state.pet, false, 0);
+        }
+
+        function savePetCreation() {
+            const val = document.getElementById('inputPetName').value.trim().toUpperCase();
+            state.pet.name = val || 'MASCOTA';
+            document.getElementById('petCreatorModal').classList.add('hidden');
+            document.getElementById('petCreatorModal').classList.remove('flex');
+            play8BitSound('levelup');
+            updateHUD();
+            showRetroMsg(`★ ¡${state.pet.name} LISTO PARA LA AVENTURA! ★`);
+        }
+
+        function showRetroMsg(text) {
+            const box = document.getElementById('retroToast');
+            box.textContent = `> ${text}`;
+            box.classList.remove('hidden');
+            clearTimeout(box._timer);
+            box._timer = setTimeout(() => box.classList.add('hidden'), 3200);
+        }
+
+        function updateHUD() {
+            document.getElementById('hudPetName').textContent = state.pet.name;
+            document.getElementById('hudLevel').textContent = state.pet.level;
+            document.getElementById('hudStreak').textContent = state.pet.streak.toFixed(1);
+            document.getElementById('hudCoins').textContent = state.coins;
+
+            const xpPct = Math.min(100, (state.pet.xp / state.pet.xpNext) * 100);
+            document.getElementById('hudXpBar').style.width = `${xpPct}%`;
+
+            const s = state.stats;
+            document.getElementById('valEnergy').textContent = `${Math.round(s.energy)}%`;
+            document.getElementById('barEnergy').style.width = `${s.energy}%`;
+            document.getElementById('valHunger').textContent = `${Math.round(s.hunger)}%`;
+            document.getElementById('barHunger').style.width = `${s.hunger}%`;
+            document.getElementById('valHygiene').textContent = `${Math.round(s.hygiene)}%`;
+            document.getElementById('barHygiene').style.width = `${s.hygiene}%`;
+            document.getElementById('valHappiness').textContent = `${Math.round(s.happiness)}%`;
+            document.getElementById('barHappiness').style.width = `${s.happiness}%`;
+        }
+
+        /**
+         * RELOJ DEL SISTEMA (DECAIMIENTO, REPOSO Y FLUCTUACIÓN DE TIENDA)
+         */
+        setInterval(() => {
+            if (state.isSleeping) {
+                state.stats.energy = Math.min(100, state.stats.energy + (state.forcedRest ? 8 : 5));
+                if (state.forcedRest) checkWakeUp();
+            } else {
+                state.stats.hunger = Math.max(0, state.stats.hunger - 0.6);
+                state.stats.hygiene = Math.max(0, state.stats.hygiene - 0.5);
+                if (state.stats.hunger < 25 || state.stats.hygiene < 25) {
+                    state.stats.happiness = Math.max(0, state.stats.happiness - 0.8);
+                }
+            }
+
+            state.priceTimer--;
+            if (state.priceTimer <= 0) {
+                state.priceTimer = 25;
+                fluctuateShopPrices();
+            }
+            document.getElementById('priceTimer').textContent = state.priceTimer;
+            updateHUD();
+        }, 1000);
+
+        window.onload = function() {
+            fluctuateShopPrices();
+            renderDecorGrid();
+            updateHUD();
+            requestAnimationFrame(gameRenderLoop);
+        };
+    </script>
+</body>
+</html>
